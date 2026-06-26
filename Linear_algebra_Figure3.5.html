@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>动态图3.5 矩阵乘法的复合计算</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='24' width='12' height='12' fill='%23147a84'/%3E%3Crect x='26' y='18' width='12' height='24' fill='%237461cc'/%3E%3Crect x='44' y='24' width='12' height='12' fill='%23d2831e'/%3E%3Cpath d='M20 30h24' stroke='%23000000' stroke-width='4'/%3E%3C/svg%3E">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            color: #243041;
+            background:
+                linear-gradient(135deg, rgba(10, 44, 75, 0.96), rgba(18, 122, 132, 0.84)),
+                #0a2c4b;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        .header {
+            text-align: center;
+            padding: 22px 18px 20px;
+            background: rgba(5, 24, 45, 0.68);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+        }
+
+        .header h1 {
+            font-size: 2.35rem;
+            line-height: 1.25;
+            margin-bottom: 8px;
+            color: #ffffff;
+            font-weight: 800;
+        }
+
+        .header p {
+            color: #d8edf1;
+            font-size: 1.08rem;
+            line-height: 1.55;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1500px;
+            margin: 0 auto;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 300px minmax(440px, 1fr) 330px;
+            gap: 20px;
+            flex: 1;
+        }
+
+        .panel,
+        .visualization {
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            border-radius: 12px;
+            box-shadow: 0 14px 36px rgba(9, 22, 36, 0.2);
+        }
+
+        .panel {
+            padding: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            min-width: 0;
+        }
+
+        .section {
+            background: #f4f7fb;
+            border-left: 4px solid #147a84;
+            border-radius: 10px;
+            padding: 18px;
+        }
+
+        .section h2 {
+            font-size: 1.22rem;
+            color: #0d5462;
+            margin-bottom: 14px;
+        }
+
+        .visualization {
+            min-height: 640px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            overflow: hidden;
+        }
+
+        .stage {
+            position: relative;
+            flex: 1;
+            min-height: 520px;
+            background: #ffffff;
+            border-radius: 10px;
+            border: 1px solid #d8e2ed;
+            overflow: hidden;
+        }
+
+        svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .caption {
+            text-align: center;
+            font-size: 1rem;
+            color: #355163;
+            line-height: 1.55;
+        }
+
+        .control-grid {
+            display: grid;
+            gap: 14px;
+        }
+
+        .slider-row {
+            display: grid;
+            grid-template-columns: 42px 1fr 58px;
+            align-items: center;
+            gap: 10px;
+            color: #33495c;
+            font-weight: 700;
+        }
+
+        .slider-row output {
+            text-align: right;
+            color: #0d5462;
+            font-variant-numeric: tabular-nums;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 8px;
+            appearance: none;
+            background: linear-gradient(90deg, #147a84, #f0b44c);
+            border-radius: 999px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 4px solid #147a84;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(20, 122, 132, 0.35);
+        }
+
+        .button-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        button {
+            min-height: 42px;
+            border: none;
+            border-radius: 8px;
+            background: #0d5462;
+            color: #ffffff;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        button:hover {
+            background: #147a84;
+            box-shadow: 0 8px 18px rgba(20, 122, 132, 0.24);
+            transform: translateY(-1px);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button.secondary {
+            background: #596c7b;
+        }
+
+        button.secondary:hover {
+            background: #465968;
+        }
+
+        .formula {
+            font-family: "Cambria Math", "Times New Roman", serif;
+            color: #1b2a38;
+            font-size: 1.08rem;
+            line-height: 1.8;
+        }
+
+        .matrix-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin: 8px 0;
+        }
+
+        .matrix-block,
+        .vector-block {
+            display: inline-grid;
+            gap: 8px 14px;
+            padding: 8px 18px;
+            position: relative;
+            font-family: "Cambria Math", "Times New Roman", serif;
+            font-size: 1.1rem;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .matrix-2 { grid-template-columns: repeat(2, minmax(42px, 1fr)); }
+        .matrix-3 { grid-template-columns: repeat(3, minmax(34px, 1fr)); }
+        .vector-block { grid-template-columns: minmax(44px, 1fr); }
+
+        .matrix-block::before,
+        .matrix-block::after,
+        .vector-block::before,
+        .vector-block::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            width: 10px;
+            height: 100%;
+            border-top: 2px solid #263747;
+            border-bottom: 2px solid #263747;
+        }
+
+        .matrix-block::before,
+        .vector-block::before {
+            left: 0;
+            border-left: 2px solid #263747;
+        }
+
+        .matrix-block::after,
+        .vector-block::after {
+            right: 0;
+            border-right: 2px solid #263747;
+        }
+
+        .status {
+            padding: 12px 14px;
+            border-radius: 8px;
+            background: #e8f4f5;
+            color: #0d5462;
+            line-height: 1.55;
+            font-weight: 700;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 15px;
+            color: rgba(255, 255, 255, 0.82);
+            background: rgba(5, 24, 45, 0.56);
+            font-size: 0.94rem;
+        }
+
+        .space-frame {
+            fill: #fbfdff;
+            stroke: #cddbe7;
+            stroke-width: 1.6;
+        }
+
+        .grid-line {
+            stroke: #d8e2ed;
+            stroke-width: 1;
+        }
+
+        .cube-edge {
+            stroke: #c1cfda;
+            stroke-width: 1.3;
+            fill: none;
+        }
+
+        .plane-fill {
+            fill: rgba(116, 97, 204, 0.12);
+            stroke: rgba(116, 97, 204, 0.22);
+            stroke-width: 1;
+        }
+
+        .axis {
+            stroke: #273949;
+            stroke-width: 2;
+            marker-end: url(#arrow-axis);
+        }
+
+        .space-title,
+        .label {
+            fill: #243041;
+            font-size: 15px;
+            font-weight: 800;
+            paint-order: stroke;
+            stroke: #ffffff;
+            stroke-width: 4px;
+            stroke-linejoin: round;
+        }
+
+        .space-title {
+            fill: #0d5462;
+            font-size: 18px;
+        }
+
+        .formula-overlay {
+            fill: #000000;
+            font-size: 24px;
+            font-weight: 900;
+            paint-order: stroke;
+            stroke: #ffffff;
+            stroke-width: 5px;
+            stroke-linejoin: round;
+        }
+
+        .arrow-path {
+            fill: none;
+            stroke: #000000;
+            stroke-width: 3.2;
+            marker-end: url(#arrow-black);
+            opacity: 0.82;
+        }
+
+        .vector-x {
+            stroke: #147a84;
+            stroke-width: 4;
+            stroke-linecap: round;
+            marker-end: url(#arrow-x);
+        }
+
+        .vector-mid {
+            stroke: #7461cc;
+            stroke-width: 4;
+            stroke-linecap: round;
+            marker-end: url(#arrow-mid);
+        }
+
+        .vector-out {
+            stroke: #d2831e;
+            stroke-width: 4;
+            stroke-linecap: round;
+            marker-end: url(#arrow-out);
+        }
+
+        .point {
+            fill: #ffffff;
+            stroke-width: 3;
+        }
+
+        .point-x { stroke: #147a84; }
+        .point-mid { stroke: #7461cc; }
+        .point-out { stroke: #d2831e; }
+
+        @media (max-width: 1180px) {
+            .container {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .visualization {
+                grid-column: 1 / -1;
+                order: -1;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .header h1 { font-size: 1.8rem; }
+            .header p { font-size: 0.98rem; }
+            .container {
+                grid-template-columns: 1fr;
+                padding: 14px;
+                gap: 14px;
+            }
+            .visualization {
+                min-height: 500px;
+                padding: 12px;
+            }
+            .stage { min-height: 410px; }
+            .panel { padding: 16px; }
+            .button-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>动态图3.5：例3.1.4 的矩阵乘法复合</h1>
+        <p>先计算 Bx，再计算 A(Bx)；同时显示一次乘以 AB 得到同一个结果。</p>
+    </div>
+
+    <main class="container">
+        <aside class="panel">
+            <section class="section">
+                <h2>输入向量 x</h2>
+                <div class="control-grid">
+                    <label class="slider-row">
+                        <span>x₁</span>
+                        <input id="x1-slider" type="range" min="-4" max="4" step="0.1" value="-1">
+                        <output id="x1-value">-1.0</output>
+                    </label>
+                    <label class="slider-row">
+                        <span>x₂</span>
+                        <input id="x2-slider" type="range" min="-4" max="4" step="0.1" value="3">
+                        <output id="x2-value">3.0</output>
+                    </label>
+                    <div class="button-grid">
+                        <button id="play-btn">播放</button>
+                        <button class="secondary" id="reset-btn">复位</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2>例题矩阵</h2>
+                <div class="formula">
+                    <div class="matrix-line">
+                        <span>A =</span>
+                        <div class="matrix-block matrix-3">
+                            <span>1</span><span>1</span><span>0</span>
+                            <span>0</span><span>1</span><span>1</span>
+                        </div>
+                    </div>
+                    <div class="matrix-line">
+                        <span>B =</span>
+                        <div class="matrix-block matrix-2">
+                            <span>1</span><span>0</span>
+                            <span>0</span><span>1</span>
+                            <span>1</span><span>0</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </aside>
+
+        <section class="visualization">
+            <div class="stage">
+                <svg id="scene" viewBox="0 0 980 640" role="img" aria-label="矩阵B和A依次作用在向量x上的三栏动态演示">
+                    <defs>
+                        <marker id="arrow-axis" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+                            <path d="M0,0 L0,6 L8,3 z" fill="#273949"></path>
+                        </marker>
+                        <marker id="arrow-black" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                            <path d="M0,0 L0,6 L8,3 z" fill="#000000"></path>
+                        </marker>
+                        <marker id="arrow-x" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+                            <path d="M0,0 L0,6 L8,3 z" fill="#147a84"></path>
+                        </marker>
+                        <marker id="arrow-mid" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+                            <path d="M0,0 L0,6 L8,3 z" fill="#7461cc"></path>
+                        </marker>
+                        <marker id="arrow-out" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+                            <path d="M0,0 L0,6 L8,3 z" fill="#d2831e"></path>
+                        </marker>
+                    </defs>
+
+                    <g id="spaces"></g>
+                    <path class="arrow-path" d="M275 192 C330 150, 384 150, 440 192"></path>
+                    <path class="arrow-path" d="M612 192 C667 150, 721 150, 777 192"></path>
+                    <text class="formula-overlay" x="337" y="142">B</text>
+                    <text class="formula-overlay" x="675" y="142">A</text>
+                    <text class="formula-overlay" x="438" y="108">T ∘ U = AB</text>
+                    <g id="vectors"></g>
+                </svg>
+            </div>
+            <div class="caption">左栏是输入 x，中栏是 Bx，右栏是 A(Bx)。例题中 A(Bx) 与 (AB)x 都等于 (2, 2)。</div>
+        </section>
+
+        <aside class="panel">
+            <section class="section">
+                <h2>同步计算</h2>
+                <div class="formula">
+                    <div class="matrix-line">
+                        <span>x =</span>
+                        <div class="vector-block">
+                            <span id="vx1">-1.00</span>
+                            <span id="vx2">3.00</span>
+                        </div>
+                    </div>
+                    <div class="matrix-line">
+                        <span>Bx =</span>
+                        <div class="vector-block">
+                            <span id="vbx1">-1.00</span>
+                            <span id="vbx2">3.00</span>
+                            <span id="vbx3">-1.00</span>
+                        </div>
+                    </div>
+                    <div class="matrix-line">
+                        <span>A(Bx) =</span>
+                        <div class="vector-block">
+                            <span id="vy1">2.00</span>
+                            <span id="vy2">2.00</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2>乘积矩阵</h2>
+                <div class="formula">
+                    <div class="matrix-line">
+                        <span>AB =</span>
+                        <div class="matrix-block matrix-2">
+                            <span>1</span><span>1</span>
+                            <span>1</span><span>1</span>
+                        </div>
+                    </div>
+                    <div class="matrix-line">
+                        <span>(AB)x =</span>
+                        <div class="vector-block">
+                            <span id="vabx1">2.00</span>
+                            <span id="vabx2">2.00</span>
+                        </div>
+                    </div>
+                    <div>BA 是 3×3 矩阵，说明交换乘法顺序会改变乘积的尺寸和意义。</div>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2>当前结论</h2>
+                <div class="status" id="status-text">先 B 后 A 的复合，可以用乘积矩阵 AB 表示。</div>
+            </section>
+        </aside>
+    </main>
+
+    <div class="footer">线性代数与解析几何动态演示 | 第三章 矩阵</div>
+
+    <script>
+        const x1Slider = document.getElementById("x1-slider");
+        const x2Slider = document.getElementById("x2-slider");
+        const x1Value = document.getElementById("x1-value");
+        const x2Value = document.getElementById("x2-value");
+        const playBtn = document.getElementById("play-btn");
+        const resetBtn = document.getElementById("reset-btn");
+        const spaces = document.getElementById("spaces");
+        const vectors = document.getElementById("vectors");
+        const statusText = document.getElementById("status-text");
+        const text = {
+            vx1: document.getElementById("vx1"),
+            vx2: document.getElementById("vx2"),
+            vbx1: document.getElementById("vbx1"),
+            vbx2: document.getElementById("vbx2"),
+            vbx3: document.getElementById("vbx3"),
+            vy1: document.getElementById("vy1"),
+            vy2: document.getElementById("vy2"),
+            vabx1: document.getElementById("vabx1"),
+            vabx2: document.getElementById("vabx2")
+        };
+
+        const A = [[1, 1, 0], [0, 1, 1]];
+        const B = [[1, 0], [0, 1], [1, 0]];
+        const AB = [[1, 1], [1, 1]];
+        let playing = false;
+        let rafId = null;
+        let startTime = 0;
+
+        const panels = [
+            { x: 55, y: 190, w: 250, h: 310, origin: [180, 345], title: "Input: x ∈ R²", kind: "2d", scale: 38 },
+            { x: 365, y: 190, w: 250, h: 310, origin: [490, 372], title: "Output of B / Input of A", kind: "3d", scale: 34 },
+            { x: 675, y: 190, w: 250, h: 310, origin: [800, 345], title: "Output: A(Bx) ∈ R²", kind: "2d", scale: 38 }
+        ];
+
+        function svgElement(tag, attrs = {}) {
+            const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+            Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value));
+            return el;
+        }
+
+        function multiply(matrix, vector) {
+            return matrix.map((row) => row.reduce((sum, value, index) => sum + value * vector[index], 0));
+        }
+
+        function point2(v, panel) {
+            return { x: panel.origin[0] + v[0] * panel.scale, y: panel.origin[1] - v[1] * panel.scale };
+        }
+
+        function point3(v, panel) {
+            return {
+                x: panel.origin[0] + panel.scale * (v[0] + 0.55 * v[1]),
+                y: panel.origin[1] - panel.scale * (v[2] + 0.35 * v[1])
+            };
+        }
+
+        function drawSpaces() {
+            spaces.innerHTML = "";
+            panels.forEach((panel) => {
+                spaces.appendChild(svgElement("rect", { x: panel.x, y: panel.y, width: panel.w, height: panel.h, class: "space-frame" }));
+                const title = svgElement("text", { x: panel.x + 18, y: panel.y + 30, class: "space-title" });
+                title.textContent = panel.title;
+                spaces.appendChild(title);
+                if (panel.kind === "2d") draw2DGrid(panel);
+                if (panel.kind === "3d") draw3DGrid(panel);
+            });
+        }
+
+        function draw2DGrid(panel) {
+            for (let i = -3; i <= 3; i++) {
+                const x = panel.origin[0] + i * panel.scale;
+                const y = panel.origin[1] - i * panel.scale;
+                spaces.appendChild(svgElement("line", { x1: x, y1: panel.y + 55, x2: x, y2: panel.y + panel.h - 20, class: "grid-line" }));
+                spaces.appendChild(svgElement("line", { x1: panel.x + 20, y1: y, x2: panel.x + panel.w - 20, y2: y, class: "grid-line" }));
+            }
+            spaces.appendChild(svgElement("line", { x1: panel.x + 20, y1: panel.origin[1], x2: panel.x + panel.w - 20, y2: panel.origin[1], class: "axis" }));
+            spaces.appendChild(svgElement("line", { x1: panel.origin[0], y1: panel.y + panel.h - 20, x2: panel.origin[0], y2: panel.y + 55, class: "axis" }));
+        }
+
+        function draw3DGrid(panel) {
+            const corners = [
+                [-2, -2, -2], [2, -2, -2], [2, 2, -2], [-2, 2, -2],
+                [-2, -2, 4], [2, -2, 4], [2, 2, 4], [-2, 2, 4]
+            ];
+            const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+            edges.forEach(([a, b]) => line3(corners[a], corners[b], panel, "cube-edge"));
+            const plane = [[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]].map((p) => point3(p, panel));
+            spaces.appendChild(svgElement("polygon", { points: plane.map((p) => `${p.x},${p.y}`).join(" "), class: "plane-fill" }));
+            for (let i = -2; i <= 2; i++) {
+                line3([i, -2, 0], [i, 2, 0], panel, "grid-line");
+                line3([-2, i, 0], [2, i, 0], panel, "grid-line");
+            }
+            line3([0,0,0], [2.4,0,0], panel, "axis");
+            line3([0,0,0], [0,2.4,0], panel, "axis");
+            line3([0,0,0], [0,0,4.3], panel, "axis");
+        }
+
+        function line3(a, b, panel, className) {
+            const p = point3(a, panel);
+            const q = point3(b, panel);
+            spaces.appendChild(svgElement("line", { x1: p.x, y1: p.y, x2: q.x, y2: q.y, class: className }));
+        }
+
+        function drawVector(start, end, panel, className, label, is3D = false) {
+            const p = is3D ? point3(start, panel) : point2(start, panel);
+            const q = is3D ? point3(end, panel) : point2(end, panel);
+            vectors.appendChild(svgElement("line", { x1: p.x, y1: p.y, x2: q.x, y2: q.y, class: className }));
+            vectors.appendChild(svgElement("circle", { cx: q.x, cy: q.y, r: 6, class: `point ${className.replace("vector", "point")}` }));
+            const text = svgElement("text", { x: q.x + 8, y: q.y - 10, class: "label" });
+            text.textContent = label;
+            vectors.appendChild(text);
+        }
+
+        function update() {
+            const x = [Number(x1Slider.value), Number(x2Slider.value)];
+            const bx = multiply(B, x);
+            const y = multiply(A, bx);
+            const abx = multiply(AB, x);
+
+            x1Value.textContent = fmt(x[0], 1);
+            x2Value.textContent = fmt(x[1], 1);
+            text.vx1.textContent = fmt(x[0]);
+            text.vx2.textContent = fmt(x[1]);
+            text.vbx1.textContent = fmt(bx[0]);
+            text.vbx2.textContent = fmt(bx[1]);
+            text.vbx3.textContent = fmt(bx[2]);
+            text.vy1.textContent = fmt(y[0]);
+            text.vy2.textContent = fmt(y[1]);
+            text.vabx1.textContent = fmt(abx[0]);
+            text.vabx2.textContent = fmt(abx[1]);
+
+            vectors.innerHTML = "";
+            drawVector([0, 0], x, panels[0], "vector-x", "x");
+            drawVector([0, 0, 0], bx, panels[1], "vector-mid", "Bx", true);
+            drawVector([0, 0], y, panels[2], "vector-out", "A(Bx)");
+            statusText.textContent = `A(Bx)=(${fmt(y[0])}, ${fmt(y[1])})，(AB)x=(${fmt(abx[0])}, ${fmt(abx[1])})，两者相同。`;
+        }
+
+        function animate(timestamp) {
+            if (!playing) return;
+            if (!startTime) startTime = timestamp;
+            const t = (timestamp - startTime) / 1000;
+            x1Slider.value = (2.5 * Math.cos(t) - 0.5).toFixed(1);
+            x2Slider.value = (2.5 * Math.sin(t * 0.8) + 0.5).toFixed(1);
+            update();
+            rafId = requestAnimationFrame(animate);
+        }
+
+        function setPlaying(value) {
+            playing = value;
+            playBtn.textContent = playing ? "暂停" : "播放";
+            startTime = 0;
+            if (playing) {
+                rafId = requestAnimationFrame(animate);
+            } else if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+        }
+
+        function fmt(value, digits = 2) {
+            if (Math.abs(value) < 0.0005) return (0).toFixed(digits);
+            return value.toFixed(digits);
+        }
+
+        [x1Slider, x2Slider].forEach((slider) => {
+            slider.addEventListener("input", () => {
+                setPlaying(false);
+                update();
+            });
+        });
+
+        playBtn.addEventListener("click", () => setPlaying(!playing));
+        resetBtn.addEventListener("click", () => {
+            setPlaying(false);
+            x1Slider.value = -1;
+            x2Slider.value = 3;
+            update();
+        });
+
+        drawSpaces();
+        update();
+    </script>
+</body>
+</html>
